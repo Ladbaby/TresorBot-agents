@@ -24,6 +24,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { CLAUDE_SDK_PKG, resolveClaudeExecutable, resolveClaudeSdkDir } from "./resolve.mjs";
 
@@ -192,23 +193,32 @@ function toolResultText(result) {
 }
 
 /**
- * Exposes Earth's tool gateway to Claude as an HTTP MCP server.
+ * Exposes Earth's tool gateway to Claude through a stdio MCP bridge.
  *
- * HTTP rather than an in-process server because the tools are defined by Sun at
- * runtime: an in-process server would need their JSON schemas converted to zod
- * at session start, and the HTTP form keeps the runner credential inside Earth
- * exactly as it is for pi.
+ * The gateway is **not** an MCP server: `internal/earthexec/toolgateway.go`
+ * serves only `POST /definitions` and `POST /execute`. Registering it as an
+ * `http` MCP server meant Claude's `initialize` got a 404, so the server was
+ * dropped and every host tool was silently unavailable — a failure that looks
+ * exactly like "the model chose not to use a tool".
+ *
+ * `tresor-mcp-bridge.mjs` adapts MCP over stdio to that JSON API, and stdio
+ * avoids requiring Earth to listen on anything the agent can reach. The runner
+ * credential still never reaches the agent: Earth performs the upstream call.
  */
-function buildHostTools({ sdk, toolUrl, toolToken, assignmentId, crypto }) {
+export function buildHostTools({ toolUrl, toolToken, bridgePath }) {
   if (!toolUrl || !toolToken) return { servers: undefined, discover: async () => [] };
 
-  // The gateway is path-scoped per assignment; the MCP endpoint is the same
-  // loopback listener the pi adapter posts to.
   const servers = {
     tresor: {
-      type: "http",
-      url: toolUrl,
-      headers: { Authorization: `Bearer ${toolToken}` },
+      type: "stdio",
+      command: process.execPath,
+      args: [bridgePath],
+      env: {
+        TRESORBOT_TOOL_URL: toolUrl,
+        TRESORBOT_TOOL_TOKEN: toolToken,
+      },
+      // Tools must be present when the first prompt is built, so don't defer
+      // them behind tool search.
       alwaysLoad: true,
     },
   };
@@ -328,11 +338,9 @@ async function createClaudeSession(ctx) {
   });
   const executable = resolveClaudeExecutable({ hint: settings.cli_path || "" });
   const hostTools = buildHostTools({
-    sdk,
     toolUrl: ctx.tool_url,
     toolToken: ctx.tool_token,
-    assignmentId: ctx.assignment_id,
-    crypto,
+    bridgePath: fileURLToPath(new URL("./tresor-mcp-bridge.mjs", import.meta.url)),
   });
   const toolNames = await hostTools.discover();
 
