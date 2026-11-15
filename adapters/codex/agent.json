@@ -1,0 +1,65 @@
+{
+  "name": "codex",
+  "version": "1.0.0",
+  "display_name": "OpenAI Codex",
+  "description": "Runs OpenAI Codex in the bot's workspace through the Codex SDK, using the local Codex installation and its own settings, credentials and sandbox policy.",
+  "entry": "adapter.mjs",
+  "protocol": 1,
+  "capabilities": [
+    "thinking",
+    "usage",
+    "host_tools",
+    "resume",
+    "session_ref"
+  ],
+  "requires": [
+    "@openai/codex-sdk@^0.169.0"
+  ],
+  "settings": [
+    {
+      "key": "cli_path",
+      "type": "path",
+      "description": "Optional. The codex command or its package directory. Omit to discover the installation automatically."
+    },
+    {
+      "key": "model",
+      "type": "string",
+      "description": "Model override. Omit to use Codex's own selection."
+    },
+    {
+      "key": "base_url",
+      "type": "string",
+      "description": "Optional OpenAI-compatible endpoint, for a proxy or gateway. Omit to use Codex's built-in OpenAI endpoint. The API key is read from CODEX_API_KEY in the Earth service environment."
+    },
+    {
+      "key": "sandbox_mode",
+      "type": "enum",
+      "values": [
+        "read-only",
+        "workspace-write",
+        "danger-full-access"
+      ],
+      "description": "Overrides Codex's sandbox policy. Omit to use the mode from the operator's own ~/.codex/config.toml, falling back to danger-full-access when unset."
+    },
+    {
+      "key": "approval_policy",
+      "type": "enum",
+      "values": [
+        "never"
+      ],
+      "description": "Overrides Codex's approval policy. Omit to use the policy from the operator's own ~/.codex/config.toml, falling back to never when unset. Only never is offered: Codex's approval policies are settings rather than callbacks, so with no human present on-request, on-failure and untrusted each wait for an approval that can never arrive and stall the turn."
+    },
+    {
+      "key": "reasoning_effort",
+      "type": "enum",
+      "values": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "description": "Reasoning effort for reasoning-capable models. Omit to use Codex's own setting."
+    }
+  ]
+}
