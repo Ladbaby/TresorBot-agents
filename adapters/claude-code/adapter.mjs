@@ -201,15 +201,31 @@ function toolResultText(result) {
  * dropped and every host tool was silently unavailable — a failure that looks
  * exactly like "the model chose not to use a tool".
  *
- * `tresor-mcp-bridge.mjs` adapts MCP over stdio to that JSON API, and stdio
+ * `tresorbot-mcp.mjs` adapts MCP over stdio to that JSON API, and stdio
  * avoids requiring Earth to listen on anything the agent can reach. The runner
  * credential still never reaches the agent: Earth performs the upstream call.
  */
+/**
+ * Locates the stdio MCP bridge.
+ *
+ * The bridge ships inside the Earth binary, not in this bundle: it adapts Earth's
+ * tool gateway to MCP, so it versions with the gateway rather than with any
+ * adapter. Earth extracts it and advertises the path in TRESORBOT_MCP.
+ *
+ * A file beside this module is still honoured as a fallback, so an adapter
+ * installed outside Earth (tests, a hand-rolled setup) keeps working.
+ */
+export function resolveBridgePath() {
+  const advertised = process.env.TRESORBOT_MCP || "";
+  if (advertised) return advertised;
+  return fileURLToPath(new URL("./tresorbot-mcp.mjs", import.meta.url));
+}
+
 export function buildHostTools({ toolUrl, toolToken, bridgePath }) {
   if (!toolUrl || !toolToken) return { servers: undefined, discover: async () => [] };
 
   const servers = {
-    tresor: {
+    tresorbot: {
       type: "stdio",
       command: process.execPath,
       args: [bridgePath],
@@ -340,7 +356,7 @@ async function createClaudeSession(ctx) {
   const hostTools = buildHostTools({
     toolUrl: ctx.tool_url,
     toolToken: ctx.tool_token,
-    bridgePath: fileURLToPath(new URL("./tresor-mcp-bridge.mjs", import.meta.url)),
+    bridgePath: resolveBridgePath(),
   });
   const toolNames = await hostTools.discover();
 
